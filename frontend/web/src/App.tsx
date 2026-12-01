@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import {
   BrowserRouter,
+  Navigate,
   Route,
   Routes,
 } from "react-router-dom";
@@ -16,31 +17,31 @@ import Testimonials from "./components/Testimonials";
 import CTA from "./components/CTA";
 import Footer from "./components/Footer";
 
-import LoginPage from "./auth/pages/LoginPage";
-import RegisterPage from "./auth/pages/RegisterPage";
-import VerifyEmailPage from "./auth/pages/VerifyEmailPage";
-import ForgotPasswordPage from "./auth/pages/ForgotPasswordPage";
-import ResetPasswordPage from "./auth/pages/ResetPasswordPage";
-import AccountPage from "./auth/pages/AccountPage";
-import AdminUsersPage from "./admin/pages/AdminUsersPage";
 import ErrorPage from "./components/ErrorPage";
-import AccountActivationPage from "./auth/pages/AccountActivationPage";
 import RequireAuth from "./auth/components/RequireAuth";
 import RequirePermission from "./auth/components/RequirePermission";
-import PanelPage from "./panel/pages/PanelPage";
 import SessionMonitor from "./auth/components/SessionMonitor";
 
-import ClientsPage from "./clients/pages/ClientsPage";
-import ProductsPage from "./products/pages/ProductsPage";
-import CategoriesPage from "./products/pages/CategoriesPage";
-import SalesPage from "./sales/pages/SalesPage";
-import InventoryPage from "./inventory/pages/InventoryPage";
-import PurchasesPage from "./inventory/pages/PurchasesPage";
-import NotificationsPage from "./notifications/pages/NotificationsPage";
-import TrainingDashboardPage from "./analysis/pages/TrainingDashboardPage";
-import TrainingDetailPage from "./analysis/pages/TrainingDetailPage";
-import DetectionPage from "./analysis/pages/DetectionPage";
-import ReportsPage from "./reports/pages/ReportsPage";
+const LoginPage = lazy(() => import("./auth/pages/LoginPage"));
+const RegisterPage = lazy(() => import("./auth/pages/RegisterPage"));
+const VerifyEmailPage = lazy(() => import("./auth/pages/VerifyEmailPage"));
+const ForgotPasswordPage = lazy(() => import("./auth/pages/ForgotPasswordPage"));
+const ResetPasswordPage = lazy(() => import("./auth/pages/ResetPasswordPage"));
+const AccountPage = lazy(() => import("./auth/pages/AccountPage"));
+const AdminUsersPage = lazy(() => import("./admin/pages/AdminUsersPage"));
+const AccountActivationPage = lazy(() => import("./auth/pages/AccountActivationPage"));
+const PanelPage = lazy(() => import("./panel/pages/PanelPage"));
+const ClientsPage = lazy(() => import("./clients/pages/ClientsPage"));
+const ProductsPage = lazy(() => import("./products/pages/ProductsPage"));
+const CategoriesPage = lazy(() => import("./products/pages/CategoriesPage"));
+const SalesPage = lazy(() => import("./sales/pages/SalesPage"));
+const InventoryPage = lazy(() => import("./inventory/pages/InventoryPage"));
+const PurchasesPage = lazy(() => import("./inventory/pages/PurchasesPage"));
+const NotificationsPage = lazy(() => import("./notifications/pages/NotificationsPage"));
+const TrainingDashboardPage = lazy(() => import("./analysis/pages/TrainingDashboardPage"));
+const TrainingDetailPage = lazy(() => import("./analysis/pages/TrainingDetailPage"));
+const DetectionPage = lazy(() => import("./analysis/pages/DetectionPage"));
+const ReportsPage = lazy(() => import("./reports/pages/ReportsPage"));
 
 const reportAllowedRoles = ["ADMIN", "SUPERVISOR"];
 
@@ -57,7 +58,7 @@ function LandingPage({
         darkMode={darkMode}
         setDarkMode={setDarkMode}
         />
-      <main>
+      <main id="contenido-principal">
         <section id="inicio">
           <Hero />
         </section>
@@ -113,8 +114,25 @@ function App() {
 
   return (
     <BrowserRouter>
+      <a
+        href="#contenido-principal"
+        className="skip-link"
+      >
+        Saltar al contenido principal
+      </a>
       <SessionMonitor />
-      <Routes>
+      <Suspense
+        fallback={
+          <div
+            className="theme-bg flex min-h-screen items-center justify-center theme-text"
+            role="status"
+            aria-live="polite"
+          >
+            Cargando página...
+          </div>
+        }
+      >
+        <Routes>
         <Route
           path="/"
           element={
@@ -158,11 +176,11 @@ function App() {
         />
         <Route
           path="/admin/usuarios"
-          element={<RequireAuth><RequirePermission permission="USUARIOS_LEER"><AdminUsersPage /></RequirePermission></RequireAuth>}
+          element={<Navigate to="/administracion/usuarios" replace />}
         />
         <Route
           path="/administracion"
-          element={<RequireAuth><PanelPage /></RequireAuth>}
+          element={<Navigate to="/panel" replace />}
         />
         <Route
           path="/administracion/usuarios"
@@ -248,7 +266,8 @@ function App() {
           path="*"
           element={<ErrorPage code={404} />}
         />
-      </Routes>
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

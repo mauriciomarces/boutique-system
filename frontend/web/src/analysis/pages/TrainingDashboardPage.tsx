@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import PaginationControls, {
-  usePagination,
-} from "../../components/PaginationControls";
+import PaginationControls from "../../components/PaginationControls";
+import usePagination from "../../hooks/usePagination";
 
 import AnalysisLayout from "../components/AnalysisLayout";
 import {

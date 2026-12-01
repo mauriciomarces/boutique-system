@@ -87,7 +87,6 @@ function validarMetodoPago(value) {
   if (typeof value !== 'string') {
     throw new Error('El método de pago es obligatorio');
   }
-
   const metodo = value.trim().replace(/\s+/g, ' ');
 
   if (!metodo) {
@@ -101,6 +100,64 @@ function validarMetodoPago(value) {
   }
 
   return metodo.toUpperCase();
+}
+
+function validarGarantiaPago(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('La garantía debe ser un objeto válido');
+  }
+
+  const tipos = new Set([
+    'CARNET',
+    'CELULAR',
+    'PRENDA',
+    'DOCUMENTO',
+    'OTRO',
+  ]);
+  const tipo = typeof value.tipo === 'string'
+    ? value.tipo.trim().toUpperCase()
+    : '';
+  if (!tipos.has(tipo)) {
+    throw new Error('Selecciona un tipo de garantía válido');
+  }
+
+  const identificador = typeof value.identificador === 'string'
+    ? value.identificador.trim()
+    : '';
+  const descripcion = typeof value.descripcion === 'string'
+    ? value.descripcion.trim()
+    : '';
+  const observaciones = typeof value.observaciones === 'string'
+    ? value.observaciones.trim()
+    : '';
+
+  if (identificador.length > 120) {
+    throw new Error('El identificador no puede superar 120 caracteres');
+  }
+  if (descripcion.length > 500) {
+    throw new Error('La descripción no puede superar 500 caracteres');
+  }
+  if (observaciones.length > 2000) {
+    throw new Error('Las observaciones no pueden superar 2000 caracteres');
+  }
+
+  let fechaCompromiso = null;
+  if (value.fecha_compromiso) {
+    const parsed = new Date(value.fecha_compromiso);
+    if (Number.isNaN(parsed.getTime())) {
+      throw new Error('La fecha de compromiso no es válida');
+    }
+    fechaCompromiso = parsed;
+  }
+
+  return {
+    tipo,
+    identificador: identificador || null,
+    descripcion: descripcion || null,
+    observaciones: observaciones || null,
+    fecha_compromiso: fechaCompromiso,
+  };
 }
 
 async function inventoryRequest(path, options = {}) {
@@ -175,6 +232,9 @@ module.exports = function registrarRutasVentas(app, prisma) {
           clientes: { select: SALE_CLIENT_SELECT },
           detalle_ventas: true,
           pagos: true,
+          garantias_pago: true,
+          garantias_pago: true,
+          garantias_pago: true,
         },
       });
 
@@ -1453,6 +1513,88 @@ module.exports = function registrarRutasVentas(app, prisma) {
       });
     }
   });
+  app.patch('/ventas/:id/seguimiento-pago', async (req, res) => {
+    try {
+      const ventaId = parseId(req.params.id);
+      const venta = await prisma.ventas.findUnique({
+        where: { id: ventaId },
+        include: {
+          clientes: { select: SALE_CLIENT_SELECT },
+          detalle_ventas: true,
+          pagos: true,
+        },
+      });
+
+      if (!venta) {
+        return res.status(404).json({ error: 'Venta no encontrada' });
+      }
+      if (venta.estado === 'ANULADA') {
+        return res.status(409).json({
+          error: 'No se puede registrar seguimiento de pago en una venta anulada',
+        });
+      }
+
+      const garantia = validarGarantiaPago(req.body?.garantia);
+      let garantiaGuardada = null;
+
+      if (garantia) {
+        const existente = await prisma.garantias_pago.findUnique({
+          where: { venta_id: ventaId },
+        });
+        if (existente) {
+          garantiaGuardada = await prisma.garantias_pago.update({
+            where: { venta_id: ventaId },
+            data: {
+              ...garantia,
+              estado: 'REGISTRADA',
+              registrada_por_id:
+                req.authenticatedUser?.id
+                  ? BigInt(req.authenticatedUser.id)
+                  : null,
+            },
+          });
+        } else {
+          garantiaGuardada = await prisma.garantias_pago.create({
+            data: {
+              venta_id: ventaId,
+              ...garantia,
+              registrada_por_id:
+                req.authenticatedUser?.id
+                  ? BigInt(req.authenticatedUser.id)
+                  : null,
+            },
+          });
+        }
+      }
+
+      const ventaActualizada = await prisma.ventas.update({
+        where: { id: ventaId },
+        data: {
+          estado: 'PENDIENTE',
+          actualizado_en: new Date(),
+        },
+        include: {
+          clientes: { select: SALE_CLIENT_SELECT },
+          detalle_ventas: true,
+          pagos: true,
+        },
+      });
+
+      return res.json({
+        venta: ventaActualizada,
+        garantia: garantiaGuardada,
+        estado_seguimiento: garantiaGuardada
+          ? 'PENDIENTE_CON_GARANTIA'
+          : 'PENDIENTE_SIN_GARANTIA',
+      });
+    } catch (error) {
+      console.error('Error al registrar seguimiento de pago:', error);
+      return res.status(error.status || 400).json({
+        error: error.message || 'No se pudo registrar el seguimiento de pago',
+      });
+    }
+  });
+
   app.post('/pagos', async (req, res) => {
     try {
       const venta_id = parseId(

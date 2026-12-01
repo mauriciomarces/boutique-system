@@ -110,6 +110,14 @@ app.use(async (req, res, next) => {
     permission = 'VENTAS_EDITAR';
   }
 
+  // Registrar seguimiento de pago pendiente o garantía acordada.
+  else if (
+    method === 'PATCH' &&
+    /^\/ventas\/[^/]+\/seguimiento-pago\/?$/.test(path)
+  ) {
+    permission = 'VENTAS_EDITAR';
+  }
+
   // Consultar clientes.
   else if (
     ['GET', 'HEAD'].includes(method) &&
@@ -241,6 +249,7 @@ app.get('/ventas', async (req, res) => {
         clientes: { select: SALE_CLIENT_SELECT },
         detalle_ventas: true,
         pagos: true,
+        garantias_pago: true,
       },
     });
 

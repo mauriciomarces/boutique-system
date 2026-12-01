@@ -56,6 +56,37 @@ export interface Sale {
   clientes?: SaleClient | null;
   detalle_ventas: SaleDetail[];
   pagos: Payment[];
+  garantias_pago?: PaymentGuarantee[];
+}
+
+export interface PaymentGuarantee {
+  id: string;
+  venta_id: string;
+  tipo: "CARNET" | "CELULAR" | "PRENDA" | "DOCUMENTO" | "OTRO";
+  identificador: string | null;
+  descripcion: string | null;
+  observaciones: string | null;
+  fecha_compromiso: string | null;
+  estado: "REGISTRADA" | "DEVUELTA" | "CANCELADA" | string;
+  registrada_por_id: string | null;
+  creada_en: string;
+  actualizada_en: string;
+}
+
+export interface PaymentGuaranteeInput {
+  tipo: PaymentGuarantee["tipo"];
+  identificador?: string;
+  descripcion?: string;
+  observaciones?: string;
+  fecha_compromiso?: string;
+}
+
+export interface PaymentFollowUpResponse {
+  venta: Sale;
+  garantia: PaymentGuarantee | null;
+  estado_seguimiento:
+    | "PENDIENTE_CON_GARANTIA"
+    | "PENDIENTE_SIN_GARANTIA";
 }
 
 export interface CancellationTask {

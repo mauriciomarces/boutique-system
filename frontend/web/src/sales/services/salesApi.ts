@@ -5,6 +5,8 @@
   SaleCreateForm,
   CancellationOperation,
   CancellationResponse,
+  PaymentGuaranteeInput,
+  PaymentFollowUpResponse,
   SaleStatusResponse,
   SaleStatus,
 } from "../types/sales.types";
@@ -159,4 +161,17 @@ export async function createPayment(
       monto: data.monto,
     }),
   });
+}
+
+export async function savePaymentFollowUp(
+  saleId: string,
+  garantia?: PaymentGuaranteeInput,
+): Promise<PaymentFollowUpResponse> {
+  return request<PaymentFollowUpResponse>(
+    `${SALES_API}/${encodeURIComponent(saleId)}/seguimiento-pago`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(garantia ? { garantia } : {}),
+    },
+  );
 }

@@ -15,79 +15,73 @@ function AuthLayout({
   footer,
 }: AuthLayoutProps) {
   return (
-    <div className="theme-bg min-h-screen">
-      <header className="border-b theme-border">
-        <div className="mx-auto flex h-[76px] max-w-7xl items-center px-6 lg:px-8">
-          <Link to="/" className="group flex items-center gap-3">
-            <div
-              className="
-                relative flex h-10 w-10 items-center justify-center
-                overflow-hidden rounded-xl
-                bg-[var(--button-dark)]
-                text-sm font-semibold
-                text-[var(--button-dark-text)]
-                shadow-sm
-                transition-transform duration-300
-                group-hover:scale-105
-              "
-            >
-              <span className="relative z-10">BS</span>
+    <main className="auth-shell min-h-screen bg-[var(--bg)]">
+      <aside className="auth-brand-panel relative hidden overflow-hidden lg:flex">
+        <div className="auth-brand-grid" />
+        <Link
+          to="/"
+          className="absolute left-10 top-9 z-10 flex items-center gap-3 text-white"
+          aria-label="Ir al inicio de SposaBella"
+        >
+          <span className="flex h-11 w-11 items-center justify-center rounded-[14px] border border-white/20 bg-white/10 text-sm font-bold backdrop-blur">
+            SB
+          </span>
+          <span>
+            <span className="block text-sm font-semibold tracking-[0.18em]">SPOSABELLA</span>
+            <span className="mt-1 block text-[10px] uppercase tracking-[0.24em] text-white/60">
+              Boutique
+            </span>
+          </span>
+        </Link>
 
-              <span
-                className="
-                  absolute -bottom-4 -right-4
-                  h-8 w-8 rounded-full
-                  bg-[#D9CDEB]
-                  opacity-60
-                "
-              />
-            </div>
-
-            <div>
-              <p className="text-sm font-semibold tracking-[0.08em] theme-text">
-                BOUTIQUE SPOSABELLA
-              </p>
-
-              <p className="mt-0.5 text-[9px] uppercase tracking-[0.2em] theme-text-muted">
-                Boutique de moda
-              </p>
-            </div>
-          </Link>
+        <div className="relative z-10 m-auto max-w-md px-12">
+          <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[var(--auth-accent)]">
+            Gestión comercial
+          </p>
+          <h2 className="mt-5 max-w-md text-5xl font-semibold leading-[1.08] tracking-[-0.04em] text-white">
+            Una operación más clara, elegante y organizada.
+          </h2>
+          <p className="mt-6 max-w-sm text-base leading-7 text-white/72">
+            Ventas, inventario y clientes en un entorno diseñado para trabajar con tranquilidad.
+          </p>
         </div>
-      </header>
+      </aside>
 
-      <main className="relative flex min-h-[calc(100vh-76px)] items-center justify-center overflow-hidden px-6 py-12">
-        <div className="pointer-events-none absolute -left-32 top-20 h-72 w-72 rounded-full bg-[#D9CDEB]/30 blur-3xl" />
+      <section className="relative flex min-h-screen items-center justify-center px-5 py-10 sm:px-10">
+        <Link
+          to="/"
+          className="absolute left-5 top-6 flex items-center gap-3 lg:hidden"
+          aria-label="Ir al inicio de SposaBella"
+        >
+          <span className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[var(--brand)] text-sm font-bold text-white">
+            SB
+          </span>
+          <span className="text-sm font-semibold tracking-[0.14em] theme-text">SPOSABELLA</span>
+        </Link>
 
-        <div className="pointer-events-none absolute -right-32 bottom-10 h-80 w-80 rounded-full bg-[#B9E2D0]/25 blur-3xl" />
-
-        <div className="relative z-10 w-full max-w-md">
-          <div className="glass soft-shadow rounded-3xl p-7 sm:p-9">
-            <div className="mb-8 text-center">
-              <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.28em] text-[#6CAD91]">
-                SposaBella
-              </p>
-
-              <h1 className="text-2xl font-semibold tracking-tight theme-text sm:text-3xl">
-                {title}
-              </h1>
-
-              <p className="mx-auto mt-3 max-w-sm text-sm leading-6 theme-text-soft">
-                {subtitle}
-              </p>
-            </div>
-
-            {children}
-
-            {footer && (
-              <div className="mt-7 border-t theme-border pt-6 text-center">
-                {footer}
-              </div>
-            )}
+        <div className="w-full max-w-[440px]">
+          <div className="mb-9">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--brand)]">
+              Acceso seguro
+            </p>
+            <h1 className="text-3xl font-semibold tracking-[-0.03em] theme-text sm:text-[38px]">
+              {title}
+            </h1>
+            <p className="mt-3 text-sm leading-6 theme-text-soft sm:text-base">
+              {subtitle}
+            </p>
           </div>
+
+          {children}
+
+          {footer && (
+            <div className="mt-7 border-t theme-border pt-6 text-center">
+              {footer}
+            </div>
+          )}
         </div>
-      </main>
-    </div>
+      </section>
+    </main>
   );
 }
 

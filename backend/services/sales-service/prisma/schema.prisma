@@ -65,8 +65,27 @@ model ventas {
   pagos                 pagos[]
   clientes              clientes?               @relation(fields: [cliente_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ventas_ibfk_1")
   operaciones_anulacion operaciones_anulacion[]
+  garantias_pago        garantias_pago[]
 
   @@index([cliente_id], map: "cliente_id")
+}
+
+model garantias_pago {
+  id                  BigInt    @id @default(autoincrement())
+  venta_id            BigInt    @unique(map: "uq_garantias_pago_venta")
+  tipo                String    @db.VarChar(30)
+  identificador       String?   @db.VarChar(120)
+  descripcion         String?   @db.VarChar(500)
+  observaciones       String?   @db.Text
+  fecha_compromiso    DateTime? @db.DateTime(0)
+  estado              String    @default("REGISTRADA") @db.VarChar(30)
+  registrada_por_id   BigInt?
+  creada_en           DateTime  @default(now()) @db.DateTime(0)
+  actualizada_en      DateTime  @default(now()) @updatedAt @db.DateTime(0)
+
+  venta ventas @relation(fields: [venta_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_garantias_pago_venta")
+
+  @@index([estado, creada_en], map: "idx_garantias_pago_estado_fecha")
 }
 
 model operaciones_anulacion {

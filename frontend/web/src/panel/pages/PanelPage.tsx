@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import AdministrationLayout from "../../administration/components/AdministrationLayout";
 import LogoutButton from "../../auth/components/LogoutButton";
-import PaginationControls, { usePagination } from "../../components/PaginationControls";
+import PaginationControls from "../../components/PaginationControls";
+import usePagination from "../../hooks/usePagination";
 import { getInventory, getInventoryMovements } from "../../inventory/services/inventoryApi";
 import type { InventoryMovement } from "../../inventory/types/inventory.types";
 import { getMonthlyReport } from "../../reports/services/reportsApi";
 import type { SalesReport } from "../../reports/services/reportsApi";
 import usePermissions from "../../auth/hooks/usePermissions";
+import PageHeader from "../../components/PageHeader";
 
 type StoredUser = {
   nombre?: string;
@@ -250,35 +252,25 @@ function PanelPage() {
       sidebarOpen={sidebarOpen}
       onClose={() => setSidebarOpen(false)}
     >
-      <main className="flex-1 p-6 lg:p-10">
-        <div className="flex items-center justify-between gap-4">
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(true)}
-            className="rounded-xl border theme-border px-4 py-2 text-sm theme-text lg:hidden"
-          >
-            Menú
-          </button>
-
-          <div className="ml-auto flex items-center gap-3">
-            <Link to="/cuenta" className="text-sm theme-text-soft hover:underline">
-              Mi cuenta
-            </Link>
-            <LogoutButton />
-          </div>
-        </div>
-
-        <header className="mt-8">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] theme-text-muted">
-            {panelTitle}
-          </p>
-          <h1 className="mt-2 text-3xl font-semibold theme-text">
-            Hola{user?.nombre ? `, ${user.nombre}` : ""}
-          </h1>
-          {roleNames && (
-            <p className="mt-2 text-sm theme-text-soft">Rol: {roleNames}</p>
-          )}
-        </header>
+      <main id="contenido-principal" className="flex-1 p-6 lg:p-10">
+        <PageHeader
+          eyebrow={panelTitle}
+          title={`Hola${user?.nombre ? `, ${user.nombre}` : ""}`}
+          description={roleNames ? `Rol: ${roleNames}` : undefined}
+          onOpenMenu={() => setSidebarOpen(true)}
+          menuOpen={sidebarOpen}
+          actions={
+            <>
+              <Link
+                to="/cuenta"
+                className="rounded-xl border theme-border px-4 py-2 text-sm font-medium theme-text"
+              >
+                Mi cuenta
+              </Link>
+              <LogoutButton />
+            </>
+          }
+        />
 
         {!loaded ? (
           <p className="mt-10 theme-text-soft">Cargando tus módulos...</p>

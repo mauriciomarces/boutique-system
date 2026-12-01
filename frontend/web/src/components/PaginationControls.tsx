@@ -1,4 +1,3 @@
-import { useEffect, useMemo, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 
 type PaginationControlsProps = {
@@ -9,35 +8,6 @@ type PaginationControlsProps = {
   onPageChange: Dispatch<SetStateAction<number>>;
   onPageSizeChange: (pageSize: number) => void;
 };
-
-export function usePagination<T>(items: readonly T[], initialPageSize = 10) {
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(initialPageSize);
-  const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
-  const currentPage = Math.min(page, pageCount);
-
-  useEffect(() => {
-    setPage((current) => Math.min(current, pageCount));
-  }, [pageCount]);
-
-  const pageItems = useMemo(
-    () => items.slice((currentPage - 1) * pageSize, currentPage * pageSize),
-    [currentPage, items, pageSize],
-  );
-
-  return {
-    page: currentPage,
-    pageCount,
-    pageItems,
-    pageSize,
-    setPage,
-    setPageSize: (size: number) => {
-      setPageSize(size);
-      setPage(1);
-    },
-    total: items.length,
-  };
-}
 
 function PaginationControls({
   page,
@@ -51,7 +21,10 @@ function PaginationControls({
   const lastItem = Math.min(page * pageSize, total);
 
   return (
-    <div className="pagination-controls flex flex-wrap items-center justify-between gap-3 border-t theme-border px-4 py-3 text-sm theme-text-soft">
+    <nav
+      aria-label="Paginación"
+      className="pagination-controls flex flex-wrap items-center justify-between gap-3 border-t theme-border px-4 py-3 text-sm theme-text-soft"
+    >
       <div className="flex items-center gap-2">
         <span>
           {firstItem}–{lastItem} de {total}
@@ -59,6 +32,7 @@ function PaginationControls({
         <label className="flex items-center gap-2">
           <span>Por página</span>
           <select
+            aria-label="Cantidad de registros por página"
             value={pageSize}
             onChange={(event) => onPageSizeChange(Number(event.target.value))}
             className="rounded-lg border theme-border bg-[var(--bg)] px-2 py-1 theme-text"
@@ -76,17 +50,19 @@ function PaginationControls({
         <button
           type="button"
           disabled={page <= 1}
+          aria-label="Ir a la página anterior"
           onClick={() => onPageChange((current) => Math.max(1, current - 1))}
           className="rounded-lg border theme-border px-3 py-1.5 disabled:opacity-40"
         >
           Anterior
         </button>
-        <span>
+        <span role="status" aria-live="polite">
           Página {page} de {pageCount}
         </span>
         <button
           type="button"
           disabled={page >= pageCount}
+          aria-label="Ir a la página siguiente"
           onClick={() =>
             onPageChange((current) => Math.min(pageCount, current + 1))
           }
@@ -95,7 +71,7 @@ function PaginationControls({
           Siguiente
         </button>
       </div>
-    </div>
+    </nav>
   );
 }
 
