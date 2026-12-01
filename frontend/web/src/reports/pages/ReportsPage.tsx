@@ -2,9 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import AdministrationLayout from "../../administration/components/AdministrationLayout";
 import LogoutButton from "../../auth/components/LogoutButton";
-import PaginationControls, {
-  usePagination,
-} from "../../components/PaginationControls";
+import PaginationControls from "../../components/PaginationControls";
+import usePagination from "../../hooks/usePagination";
 import {
   getDailyReport,
   getIncomeReport,

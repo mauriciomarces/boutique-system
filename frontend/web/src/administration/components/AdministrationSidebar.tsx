@@ -1,4 +1,5 @@
-import { useLocation, useNavigate } from "react-router-dom";
+import { useEffect } from "react";
+import { Link, useLocation } from "react-router-dom";
 import usePermissions from "../../auth/hooks/usePermissions";
 
 type AdministrationSidebarProps = {
@@ -62,18 +63,41 @@ const navGroups: NavGroup[] = [
   },
 ];
 
+const navGlyph: Record<string, string> = {
+  "Panel principal": "IN",
+  "Usuarios activos": "UA",
+  "Usuarios inactivos": "UI",
+  "Roles": "RO",
+  "Permisos": "PE",
+  "Clientes": "CL",
+  "Productos": "PR",
+  "Categorías": "CA",
+  "Inventario": "IN",
+  "Compras": "CO",
+  "Ventas": "VE",
+  "Notificaciones": "NO",
+  "Reportes": "RE",
+  "Entrenamiento": "EN",
+  "Detección": "DE",
+};
+
 function AdministrationSidebar({
   sidebarOpen,
   onClose,
 }: AdministrationSidebarProps) {
-  const navigate = useNavigate();
   const location = useLocation();
   const { loaded, can, hasRole } = usePermissions();
 
-  const goTo = (path: string) => {
-    onClose();
-    navigate(path);
-  };
+  useEffect(() => {
+    if (!sidebarOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [onClose, sidebarOpen]);
 
   const navButton = (item: NavItem) => {
     const active =
@@ -81,19 +105,30 @@ function AdministrationSidebar({
       location.pathname.startsWith(`${item.path}/`);
 
     return (
-      <button
+      <Link
         key={item.path}
-        type="button"
-        onClick={() => goTo(item.path)}
+        onClick={onClose}
+        to={item.path}
         aria-current={active ? "page" : undefined}
         className={`flex w-full justify-between rounded-xl px-4 py-3 text-left text-sm font-medium transition ${
           active
-            ? "bg-[var(--bg-secondary)] theme-text"
+            ? "bg-[var(--brand-soft)] text-[var(--brand)]"
             : "theme-text-soft hover:bg-[var(--bg-secondary)]"
         }`}
       >
-        {item.label}
-      </button>
+        <span className="flex items-center gap-3">
+          <span
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-[9px] font-bold tracking-[0.08em] ${
+              active
+                ? "border-[var(--brand)]/20 bg-[var(--brand)] text-white"
+                : "theme-border theme-text-muted"
+            }`}
+          >
+            {navGlyph[item.label] ?? "SP"}
+          </span>
+          <span>{item.label}</span>
+        </span>
+      </Link>
     );
   };
 
@@ -119,11 +154,38 @@ function AdministrationSidebar({
       )}
 
       <aside
+        id="administration-sidebar"
+        aria-label="Navegación de administración"
         className={`${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
-        } fixed inset-y-0 left-0 z-50 w-72 overflow-y-auto overscroll-contain border-r theme-border bg-[var(--bg)] p-4 pt-24 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl transition-transform duration-300 lg:sticky lg:left-0 lg:top-0 lg:z-auto lg:block lg:h-screen lg:max-h-screen lg:w-64 lg:shrink-0 lg:translate-x-0 lg:overflow-hidden lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none`}
+        } fixed inset-y-0 left-0 z-50 w-72 overflow-y-auto overscroll-contain border-r theme-border bg-[var(--bg)] p-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl transition-transform duration-300 lg:sticky lg:left-0 lg:top-0 lg:z-auto lg:block lg:h-screen lg:max-h-screen lg:w-64 lg:shrink-0 lg:translate-x-0 lg:overflow-hidden lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none`}
       >
         <div className="glass soft-shadow min-h-full overflow-y-auto overscroll-contain rounded-2xl p-4 pb-8 lg:h-full lg:min-h-0 lg:rounded-none">
+          <Link
+            to="/panel"
+            onClick={onClose}
+            className="mb-5 flex items-center gap-3 rounded-xl px-3 py-2"
+          >
+            <span className="flex h-10 w-10 items-center justify-center rounded-[13px] bg-[var(--brand)] text-sm font-bold text-white">
+              SB
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold tracking-[0.12em] theme-text">
+                SPOSABELLA
+              </span>
+              <span className="mt-0.5 block text-[10px] uppercase tracking-[0.16em] theme-text-muted">
+                Gestión comercial
+              </span>
+            </span>
+          </Link>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar navegación"
+            className="mb-3 ml-auto block rounded-lg border theme-border px-3 py-2 text-sm theme-text lg:hidden"
+          >
+            Cerrar
+          </button>
           {navGroups.map((group, index) => {
             const items = visibleItems(group.items);
             if (items.length === 0) return null;

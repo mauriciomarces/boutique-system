@@ -32,8 +32,8 @@ function AuthInput({
           className={`
           w-full rounded-xl border
           bg-[var(--bg-secondary)]
-          px-4 py-3
-          text-sm theme-text
+          px-4 py-3.5
+          text-[15px] theme-text
           outline-none
           transition-all duration-200
           placeholder:text-[var(--text-muted)]

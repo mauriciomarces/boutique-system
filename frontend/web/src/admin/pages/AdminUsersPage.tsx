@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent, KeyboardEvent, ClipboardEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import PaginationControls, {
-  usePagination,
-} from "../../components/PaginationControls";
+import PaginationControls from "../../components/PaginationControls";
+import usePagination from "../../hooks/usePagination";
 import AdministrationLayout from "../../administration/components/AdministrationLayout";
 import LogoutButton from "../../auth/components/LogoutButton";
 import RolePermissionMatrix from "../components/RolePermissionMatrix";
 import { fetchCurrentUserAccess } from "../../auth/services/permissions";
 import { matchesLocalDateRange } from "../../utils/dateFilters";
+import FormActions from "../../components/FormActions";
+import useSubmitGuard from "../../hooks/useSubmitGuard";
 
 declare global {
   namespace JSX {
@@ -109,6 +110,7 @@ async function request<T>(
 function AdminUsersPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { run: runUserSubmit, submitting: userSubmitting } = useSubmitGuard();
   const token = localStorage.getItem("sposabella_access_token");
   const section: Section = location.pathname.endsWith(
     "/usuarios-inactivos",
@@ -368,37 +370,39 @@ function AdminUsersPage() {
       return;
     }
 
-    try {
-      await request("/users", token, {
-        method: "POST",
-        body: JSON.stringify({
-          ...userForm,
-          nombre: userForm.nombre.trim(),
-          apellido_paterno: userForm.apellido_paterno.trim(),
-          apellido_materno: userForm.apellido_materno.trim() || null,
-          correo: userForm.correo.trim(),
-        }),
-      });
+    await runUserSubmit(async () => {
+      try {
+        await request("/users", token, {
+          method: "POST",
+          body: JSON.stringify({
+            ...userForm,
+            nombre: userForm.nombre.trim(),
+            apellido_paterno: userForm.apellido_paterno.trim(),
+            apellido_materno: userForm.apellido_materno.trim() || null,
+            correo: userForm.correo.trim(),
+          }),
+        });
 
-      closeModal();
+        closeModal();
 
-      setUserForm({
-        nombre: "",
-        apellido_paterno: "",
-        apellido_materno: "",
-        correo: "",
-        telefono: "",
-        rol_id: "",
-      });
+        setUserForm({
+          nombre: "",
+          apellido_paterno: "",
+          apellido_materno: "",
+          correo: "",
+          telefono: "",
+          rol_id: "",
+        });
 
-      setNotice(
-        "Usuario creado. Se envió un enlace para que defina su contraseña.",
-      );
+        setNotice(
+          "Usuario creado. Se envió un enlace para que defina su contraseña.",
+        );
 
-      await loadData();
-    } catch (err) {
-      fail(err);
-    }
+        await loadData();
+      } catch (err) {
+        fail(err);
+      }
+    });
   };
 
   const editUser = async (event: FormEvent<HTMLFormElement>) => {
@@ -415,25 +419,27 @@ function AdminUsersPage() {
       return;
     }
 
-    try {
-      await request(`/users/${selectedUser.id}`, token, {
-        method: "PUT",
-        body: JSON.stringify({
-          nombre: userForm.nombre.trim(),
-          apellido_paterno: userForm.apellido_paterno.trim(),
-          apellido_materno: userForm.apellido_materno.trim() || null,
-          correo: userForm.correo.trim(),
-          telefono: userForm.telefono || null,
-        }),
-      });
+    await runUserSubmit(async () => {
+      try {
+        await request(`/users/${selectedUser.id}`, token, {
+          method: "PUT",
+          body: JSON.stringify({
+            nombre: userForm.nombre.trim(),
+            apellido_paterno: userForm.apellido_paterno.trim(),
+            apellido_materno: userForm.apellido_materno.trim() || null,
+            correo: userForm.correo.trim(),
+            telefono: userForm.telefono || null,
+          }),
+        });
 
-      closeModal();
-      setNotice("Usuario actualizado correctamente.");
+        closeModal();
+        setNotice("Usuario actualizado correctamente.");
 
-      await loadData();
-    } catch (err) {
-      fail(err);
-    }
+        await loadData();
+      } catch (err) {
+        fail(err);
+      }
+    });
   };
 
   const toggleUser = async (user: User) => {
@@ -1307,22 +1313,12 @@ function AdminUsersPage() {
               </select>
             </div>
 
-            <div className="mt-5 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={closeModal}
-                className="rounded-xl border theme-border px-4 py-3 text-sm theme-text"
-              >
-                Cancelar
-              </button>
-
-              <button
-                type="submit"
-                className="theme-button-dark rounded-xl px-4 py-3 text-sm font-semibold"
-              >
-                Crear y enviar activación
-              </button>
-            </div>
+            <FormActions
+              onCancel={closeModal}
+              submitting={userSubmitting}
+              submittingLabel="Creando..."
+              submitLabel="Crear y enviar activación"
+            />
           </form>
         </div>
       )}
@@ -1442,22 +1438,12 @@ function AdminUsersPage() {
               />
             </div>
 
-            <div className="mt-5 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={closeModal}
-                className="rounded-xl border theme-border px-4 py-3 text-sm theme-text"
-              >
-                Cancelar
-              </button>
-
-              <button
-                type="submit"
-                className="theme-button-dark rounded-xl px-4 py-3 text-sm font-semibold"
-              >
-                Guardar cambios
-              </button>
-            </div>
+            <FormActions
+              onCancel={closeModal}
+              submitting={userSubmitting}
+              submittingLabel="Guardando..."
+              submitLabel="Guardar cambios"
+            />
           </form>
         </div>
       )}

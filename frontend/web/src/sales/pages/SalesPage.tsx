@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -8,9 +9,8 @@ import { Link } from "react-router-dom";
 
 import AdministrationLayout from "../../administration/components/AdministrationLayout";
 import LogoutButton from "../../auth/components/LogoutButton";
-import PaginationControls, {
-  usePagination,
-} from "../../components/PaginationControls";
+import PaginationControls from "../../components/PaginationControls";
+import usePagination from "../../hooks/usePagination";
 
 import type {
   Product,
@@ -20,6 +20,7 @@ import type { Client } from "../../clients/types/clients.types";
 
 import {
   getClients,
+  createClient,
 } from "../../clients/services/clientsApi";
 
 import {
@@ -35,6 +36,7 @@ import {
   getSaleCancellation,
   getSales,
   retrySaleCancellation,
+  savePaymentFollowUp,
 } from "../services/salesApi";
 
 import type {
@@ -45,6 +47,10 @@ import type {
 } from "../types/sales.types";
 import usePermissions from "../../auth/hooks/usePermissions";
 import { matchesLocalDateRange } from "../../utils/dateFilters";
+import FormActions from "../../components/FormActions";
+import useSubmitGuard from "../../hooks/useSubmitGuard";
+import useDialogAccessibility from "../../hooks/useDialogAccessibility";
+import SearchPicker from "../../components/SearchPicker";
 
 
 interface CartItem extends SaleCreateDetail {
@@ -96,6 +102,8 @@ function getStatusClass(status: string) {
 
 function SalesPage() {
   const { can } = usePermissions();
+  const { run: runSaleSubmit, submitting: saleSubmitting } = useSubmitGuard();
+  const { run: runPaymentSubmit, submitting: paymentSubmitting } = useSubmitGuard();
   const [sales, setSales] = useState<Sale[]>([]);
   const [cancellationOperations, setCancellationOperations] =
     useState<Record<string, CancellationOperation>>({});
@@ -105,6 +113,14 @@ function SalesPage() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [cancelSaleTarget, setCancelSaleTarget] = useState<Sale | null>(null);
+  const closeCancelDialog = useCallback(() => {
+    if (!saving) setCancelSaleTarget(null);
+  }, [saving]);
+  const cancelDialogRef = useDialogAccessibility(
+    Boolean(cancelSaleTarget),
+    closeCancelDialog,
+  );
 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -121,6 +137,16 @@ function SalesPage() {
   const [clientId, setClientId] = useState("");
   const [selectedVariantId, setSelectedVariantId] =
     useState("");
+  const [productSearch, setProductSearch] = useState("");
+  const [clientSearch, setClientSearch] = useState("");
+  const [showQuickClient, setShowQuickClient] = useState(false);
+  const [quickClientSaving, setQuickClientSaving] = useState(false);
+  const [quickClientError, setQuickClientError] = useState("");
+  const [quickClientForm, setQuickClientForm] = useState({
+    nombre: "",
+    apellido_paterno: "",
+    telefono: "",
+  });
 
   const [quantity, setQuantity] = useState("1");
 
@@ -131,6 +157,13 @@ function SalesPage() {
 
   const [paymentAmount, setPaymentAmount] =
     useState("");
+  const [registerGuarantee, setRegisterGuarantee] = useState(false);
+  const [guaranteeType, setGuaranteeType] =
+    useState<"CARNET" | "CELULAR" | "PRENDA" | "DOCUMENTO" | "OTRO">("CARNET");
+  const [guaranteeIdentifier, setGuaranteeIdentifier] = useState("");
+  const [guaranteeDescription, setGuaranteeDescription] = useState("");
+  const [guaranteeObservations, setGuaranteeObservations] = useState("");
+  const [guaranteeDueDate, setGuaranteeDueDate] = useState("");
 
   const [search, setSearch] = useState("");
   const [saleStatusFilter, setSaleStatusFilter] = useState<
@@ -277,6 +310,54 @@ function SalesPage() {
   const salesPagination = usePagination(visibleSales);
   const paymentsPagination = usePagination(visiblePayments);
 
+  const createQuickClient = async () => {
+    setQuickClientError("");
+    const nombre = quickClientForm.nombre.trim();
+    const apellidoPaterno = quickClientForm.apellido_paterno.trim();
+    const telefono = quickClientForm.telefono.trim();
+
+    if (!nombre || !apellidoPaterno) {
+      setQuickClientError("Completa el nombre y el apellido paterno.");
+      return;
+    }
+    if (telefono && !/^\d{8,9}$/.test(telefono)) {
+      setQuickClientError("El teléfono debe tener entre 8 y 9 dígitos.");
+      return;
+    }
+
+    setQuickClientSaving(true);
+    try {
+      const created = await createClient({
+        nombre,
+        apellido_paterno: apellidoPaterno,
+        apellido_materno: "",
+        telefono,
+        correo: "",
+      });
+      setClients((current) => [created, ...current]);
+      setClientId(created.id);
+      setClientSearch(
+        [created.nombre, created.apellido_paterno, created.apellido_materno]
+          .filter(Boolean)
+          .join(" "),
+      );
+      setShowQuickClient(false);
+      setQuickClientForm({
+        nombre: "",
+        apellido_paterno: "",
+        telefono: "",
+      });
+    } catch (err) {
+      setQuickClientError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo registrar el cliente.",
+      );
+    } finally {
+      setQuickClientSaving(false);
+    }
+  };
+
   const openCreate = () => {
     setError("");
     setNotice("");
@@ -285,10 +366,19 @@ function SalesPage() {
     setSelectedVariantId("");
     setQuantity("1");
     setCart([]);
+    setProductSearch("");
+    setClientSearch("");
+    setShowQuickClient(false);
+    setQuickClientError("");
+    setQuickClientForm({
+      nombre: "",
+      apellido_paterno: "",
+      telefono: "",
+    });
     setModal("create");
   };
 
-  const closeModal = () => {
+  const closeModal = useCallback(() => {
     if (saving) {
       return;
     }
@@ -299,8 +389,31 @@ function SalesPage() {
     setQuantity("1");
     setPaymentMethod("");
     setPaymentAmount("");
+    setRegisterGuarantee(false);
+    setGuaranteeType("CARNET");
+    setGuaranteeIdentifier("");
+    setGuaranteeDescription("");
+    setGuaranteeObservations("");
+    setGuaranteeDueDate("");
     setCart([]);
-  };
+    setProductSearch("");
+    setClientSearch("");
+    setShowQuickClient(false);
+    setQuickClientError("");
+  }, [saving]);
+
+  const saleDialogRef = useDialogAccessibility<HTMLFormElement>(
+    modal === "create",
+    closeModal,
+  );
+  const paymentDialogRef = useDialogAccessibility<HTMLFormElement>(
+    modal === "payment",
+    closeModal,
+  );
+  const detailDialogRef = useDialogAccessibility<HTMLDivElement>(
+    modal === "detail",
+    closeModal,
+  );
 
   const addToCart = () => {
     setError("");
@@ -424,44 +537,78 @@ function SalesPage() {
       return;
     }
 
-    setSaving(true);
+    await runSaleSubmit(async () => {
+      try {
+        const sale = await createSale({
+          cliente_id: clientId,
+          fecha_venta:
+            new Date().toISOString(),
+          detalles: cart.map((item) => ({
+            variante_producto_id:
+              item.variante_producto_id,
+            cantidad: item.cantidad,
+            precio_unitario:
+              item.precio_unitario,
+          })),
+        });
 
-    try {
-      const sale = await createSale({
-        cliente_id: clientId,
-        fecha_venta:
-          new Date().toISOString(),
-        detalles: cart.map((item) => ({
-          variante_producto_id:
-            item.variante_producto_id,
-          cantidad: item.cantidad,
-          precio_unitario:
-            item.precio_unitario,
-        })),
-      });
+        setSelectedSale(sale);
+        setModal("payment");
+        setPaymentAmount(
+          Number(sale.total).toFixed(2),
+        );
+        setNotice(
+          `Venta #${sale.id} creada correctamente. Registra el pago si corresponde.`,
+        );
+        await loadData();
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "No se pudo registrar la venta.",
+        );
+      }
+    });
+  };
 
-      setSelectedSale(sale);
-
-      setModal("payment");
-
-      setPaymentAmount(
-        Number(sale.total).toFixed(2),
-      );
-
-      setNotice(
-        `Venta #${sale.id} creada correctamente. Registra el pago si corresponde.`,
-      );
-
-      await loadData();
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "No se pudo registrar la venta.",
-      );
-    } finally {
-      setSaving(false);
+  const handleSkipPayment = async () => {
+    if (!selectedSale) return;
+    if (registerGuarantee && !guaranteeDescription.trim() && !guaranteeIdentifier.trim()) {
+      setError("Indica una descripción o identificador para la garantía.");
+      return;
     }
+
+    setError("");
+    setNotice("");
+    await runPaymentSubmit(async () => {
+      try {
+        const result = await savePaymentFollowUp(
+          selectedSale.id,
+          registerGuarantee
+            ? {
+                tipo: guaranteeType,
+                identificador: guaranteeIdentifier.trim() || undefined,
+                descripcion: guaranteeDescription.trim() || undefined,
+                observaciones: guaranteeObservations.trim() || undefined,
+                fecha_compromiso: guaranteeDueDate || undefined,
+              }
+            : undefined,
+        );
+        setNotice(
+          result.estado_seguimiento === "PENDIENTE_CON_GARANTIA"
+            ? `Venta #${selectedSale.id} marcada como pendiente con garantía registrada.`
+            : `Venta #${selectedSale.id} marcada como pendiente sin garantía registrada.`,
+        );
+        closeModal();
+        await loadData();
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "No se pudo registrar el seguimiento de pago.",
+        );
+      }
+    });
   };
 
   const handleCreatePayment = async (
@@ -494,30 +641,28 @@ function SalesPage() {
 
     setError("");
     setNotice("");
-    setSaving(true);
 
-    try {
-      await createPayment({
-        venta_id: selectedSale.id,
-        metodo_pago: paymentMethod,
-        monto: amount,
-      });
+    await runPaymentSubmit(async () => {
+      try {
+        await createPayment({
+          venta_id: selectedSale.id,
+          metodo_pago: paymentMethod,
+          monto: amount,
+        });
 
-      setNotice(
-        `Pago registrado correctamente para la venta #${selectedSale.id}.`,
-      );
-
-      closeModal();
-      await loadData();
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "No se pudo registrar el pago.",
-      );
-    } finally {
-      setSaving(false);
-    }
+        setNotice(
+          `Pago registrado correctamente para la venta #${selectedSale.id}.`,
+        );
+        closeModal();
+        await loadData();
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "No se pudo registrar el pago.",
+        );
+      }
+    });
   };
 
   const openDetail = async (
@@ -583,6 +728,12 @@ function SalesPage() {
     setPaymentAmount(
       remaining.toFixed(2),
     );
+    setRegisterGuarantee(false);
+    setGuaranteeType("CARNET");
+    setGuaranteeIdentifier("");
+    setGuaranteeDescription("");
+    setGuaranteeObservations("");
+    setGuaranteeDueDate("");
     setModal("payment");
   };
 
@@ -592,15 +743,12 @@ function SalesPage() {
     if (sale.estado === "ANULADA") {
       return;
     }
+    setCancelSaleTarget(sale);
+  };
 
-    const confirmed = window.confirm(
-      `¿Deseas anular la venta #${sale.id}? Esta operación afectará el inventario.`,
-    );
-
-    if (!confirmed) {
-      return;
-    }
-
+  const confirmCancelSale = async () => {
+    if (!cancelSaleTarget) return;
+    const sale = cancelSaleTarget;
     setError("");
     setNotice("");
     setSaving(true);
@@ -628,6 +776,7 @@ function SalesPage() {
       );
     } finally {
       setSaving(false);
+      setCancelSaleTarget(null);
     }
   };
 
@@ -1247,13 +1396,18 @@ function SalesPage() {
       {modal === "create" && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4">
           <form
+            ref={saleDialogRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sale-create-title"
             onSubmit={handleCreateSale}
             className="my-8 w-full max-w-4xl rounded-2xl border theme-border bg-[var(--bg)] p-6 shadow-2xl"
             noValidate
           >
             <div className="flex items-start justify-between">
               <div>
-                <h2 className="text-xl font-semibold theme-text">
+                <h2 id="sale-create-title" className="text-xl font-semibold theme-text">
                   Nueva venta
                 </h2>
 
@@ -1274,86 +1428,132 @@ function SalesPage() {
             </div>
 
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="sale-client"
-                  className="mb-1.5 block text-sm font-medium theme-text"
-                >
-                  Cliente
-                </label>
+              <SearchPicker
+                label="Cliente"
+                placeholder="Buscar por nombre o apellido"
+                items={clients.map((client) => ({
+                  id: client.id,
+                  title: [client.nombre, client.apellido_paterno, client.apellido_materno]
+                    .filter(Boolean)
+                    .join(" "),
+                  detail: client.telefono ? `Tel. ${client.telefono}` : undefined,
+                  meta: client.correo ?? undefined,
+                }))}
+                value={clientId}
+                onChange={setClientId}
+                query={clientSearch}
+                onQueryChange={setClientSearch}
+                allowEmpty
+                emptyLabel="Venta sin cliente"
+                onCreate={() => setShowQuickClient(true)}
+                createLabel="Registrar nuevo cliente"
+              />
 
-                <select
-                  id="sale-client"
-                  value={clientId}
-                  onChange={(event) =>
-                    setClientId(
-                      event.target.value,
-                    )
-                  }
-                  className="w-full rounded-xl border theme-border bg-[var(--bg-secondary)] px-4 py-3 text-sm theme-text"
-                >
-                  <option value="">
-                    Venta sin cliente
-                  </option>
-
-                  {clients.map((client) => (
-                    <option
-                      key={client.id}
-                      value={client.id}
-                    >
-                      {client.nombre}{" "}
-                      {[client.apellido_paterno, client.apellido_materno]
-                        .filter(Boolean)
-                        .join(" ")}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="sale-variant"
-                  className="mb-1.5 block text-sm font-medium theme-text"
-                >
-                  Producto / variante
-                </label>
-
-                <select
-                  id="sale-variant"
-                  value={selectedVariantId}
-                  onChange={(event) =>
-                    setSelectedVariantId(
-                      event.target.value,
-                    )
-                  }
-                  className="w-full rounded-xl border theme-border bg-[var(--bg-secondary)] px-4 py-3 text-sm theme-text"
-                >
-                  <option value="">
-                    Selecciona una variante
-                  </option>
-
-                  {availableVariants.map(
-                    ({ product, variant }) => (
-                      <option
-                        key={variant.id}
-                        value={variant.id}
-                      >
-                        {product.nombre} ·{" "}
-                        {variant.sku} ·{" "}
-                        {variant.talla ||
-                          "Sin talla"}{" "}
-                        ·{" "}
-                        {variant.color ||
-                          "Sin color"} ·{" "}
-                        {formatMoney(
-                          variant.precio,
-                        )}
-                      </option>
-                    ),
-                  )}
-                </select>
-              </div>
+              <SearchPicker
+                label="Producto"
+                placeholder="Nombre, talla, color o SKU"
+                items={availableVariants.map(({ product, variant }) => ({
+                  id: variant.id,
+                  title: product.nombre,
+                  detail: `SKU ${variant.sku} · ${variant.talla || "Sin talla"} · ${variant.color || "Sin color"}`,
+                  meta: formatMoney(variant.precio),
+                }))}
+                value={selectedVariantId}
+                onChange={setSelectedVariantId}
+                query={productSearch}
+                onQueryChange={setProductSearch}
+                emptyLabel="Selecciona un producto"
+              />
             </div>
+
+            {showQuickClient && (
+              <div className="mt-4 rounded-2xl border theme-border bg-[var(--bg-secondary)] p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--brand)]">
+                      Registro rápido
+                    </p>
+                    <h3 className="mt-1 font-semibold theme-text">
+                      Agregar cliente a la venta
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowQuickClient(false);
+                      setQuickClientError("");
+                    }}
+                    className="rounded-lg border theme-border px-2 py-1 text-xs theme-text"
+                  >
+                    Cerrar
+                  </button>
+                </div>
+
+                <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                  <label className="text-sm theme-text">
+                    Nombre *
+                    <input
+                      value={quickClientForm.nombre}
+                      onChange={(event) =>
+                        setQuickClientForm((current) => ({
+                          ...current,
+                          nombre: event.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-xl border theme-border bg-[var(--bg)] px-3 py-2.5 text-sm theme-text"
+                      autoComplete="given-name"
+                    />
+                  </label>
+                  <label className="text-sm theme-text">
+                    Apellido paterno *
+                    <input
+                      value={quickClientForm.apellido_paterno}
+                      onChange={(event) =>
+                        setQuickClientForm((current) => ({
+                          ...current,
+                          apellido_paterno: event.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-xl border theme-border bg-[var(--bg)] px-3 py-2.5 text-sm theme-text"
+                      autoComplete="family-name"
+                    />
+                  </label>
+                  <label className="text-sm theme-text">
+                    Teléfono
+                    <input
+                      value={quickClientForm.telefono}
+                      inputMode="numeric"
+                      maxLength={9}
+                      onChange={(event) =>
+                        setQuickClientForm((current) => ({
+                          ...current,
+                          telefono: event.target.value.replace(/\D/g, "").slice(0, 9),
+                        }))
+                      }
+                      className="mt-1 w-full rounded-xl border theme-border bg-[var(--bg)] px-3 py-2.5 text-sm theme-text"
+                      autoComplete="tel"
+                    />
+                  </label>
+                </div>
+
+                {quickClientError && (
+                  <p role="alert" className="mt-3 text-sm text-[var(--danger)]">
+                    {quickClientError}
+                  </p>
+                )}
+
+                <div className="mt-4 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => void createQuickClient()}
+                    disabled={quickClientSaving}
+                    className="rounded-xl bg-[var(--brand)] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                  >
+                    {quickClientSaving ? "Registrando..." : "Guardar y seleccionar"}
+                  </button>
+                </div>
+              </div>
+            )}
 
             {selectedVariant && (
               <div className="mt-4 rounded-xl border theme-border bg-[var(--bg-secondary)] p-4">
@@ -1552,28 +1752,14 @@ function SalesPage() {
               </p>
             </div>
 
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={closeModal}
-                disabled={saving}
-                className="rounded-xl border theme-border px-4 py-3 text-sm theme-text disabled:opacity-40"
-              >
-                Cancelar
-              </button>
 
-              <button
-                type="submit"
-                disabled={
-                  saving || cart.length === 0
-                }
-                className="theme-button-dark rounded-xl px-5 py-3 text-sm font-semibold disabled:opacity-50"
-              >
-                {saving
-                  ? "Registrando..."
-                  : "Registrar venta"}
-              </button>
-            </div>
+            <FormActions
+              onCancel={closeModal}
+              submitting={saleSubmitting}
+              disabled={cart.length === 0}
+              submittingLabel="Registrando..."
+              submitLabel="Registrar venta"
+            />
           </form>
         </div>
       )}
@@ -1582,13 +1768,18 @@ function SalesPage() {
         selectedSale && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
             <form
+              ref={paymentDialogRef}
+              tabIndex={-1}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="payment-modal-title"
               onSubmit={handleCreatePayment}
               className="w-full max-w-lg rounded-2xl border theme-border bg-[var(--bg)] p-6 shadow-2xl"
               noValidate
             >
               <div className="flex items-start justify-between">
                 <div>
-                  <h2 className="text-xl font-semibold theme-text">
+                  <h2 id="payment-modal-title" className="text-xl font-semibold theme-text">
                     Registrar pago
                   </h2>
 
@@ -1676,26 +1867,104 @@ function SalesPage() {
                 </div>
               </div>
 
-              <div className="mt-6 flex justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  disabled={saving}
-                  className="rounded-xl border theme-border px-4 py-3 text-sm theme-text disabled:opacity-40"
-                >
-                  Omitir por ahora
-                </button>
+              <div className="mt-5 rounded-2xl border theme-border bg-[var(--bg-secondary)] p-4">
+                <label className="flex items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={registerGuarantee}
+                    onChange={(event) => setRegisterGuarantee(event.target.checked)}
+                    className="mt-1 h-4 w-4"
+                  />
+                  <span>
+                    <span className="block text-sm font-semibold theme-text">
+                      Registrar una garantía o respaldo acordado
+                    </span>
+                    <span className="mt-1 block text-xs leading-5 theme-text-muted">
+                      Usa esta opción solo si existe un acuerdo real con el cliente.
+                    </span>
+                  </span>
+                </label>
 
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="theme-button-dark rounded-xl px-5 py-3 text-sm font-semibold disabled:opacity-50"
-                >
-                  {saving
-                    ? "Registrando..."
-                    : "Registrar pago"}
-                </button>
+                {registerGuarantee && (
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <label className="text-sm theme-text">
+                      Tipo de garantía
+                      <select
+                        value={guaranteeType}
+                        onChange={(event) =>
+                          setGuaranteeType(event.target.value as typeof guaranteeType)
+                        }
+                        className="mt-1 w-full rounded-xl border theme-border bg-[var(--bg)] px-3 py-2.5 text-sm theme-text"
+                      >
+                        <option value="CARNET">Carnet o documento</option>
+                        <option value="CELULAR">Celular</option>
+                        <option value="PRENDA">Prenda</option>
+                        <option value="DOCUMENTO">Documento adicional</option>
+                        <option value="OTRO">Otro respaldo acordado</option>
+                      </select>
+                    </label>
+
+                    <label className="text-sm theme-text">
+                      Identificador o dato de contacto
+                      <input
+                        value={guaranteeIdentifier}
+                        onChange={(event) => setGuaranteeIdentifier(event.target.value)}
+                        maxLength={120}
+                        placeholder="Ej. número de carnet o celular"
+                        className="mt-1 w-full rounded-xl border theme-border bg-[var(--bg)] px-3 py-2.5 text-sm theme-text"
+                      />
+                    </label>
+
+                    <label className="text-sm theme-text sm:col-span-2">
+                      Descripción del respaldo
+                      <input
+                        value={guaranteeDescription}
+                        onChange={(event) => setGuaranteeDescription(event.target.value)}
+                        maxLength={500}
+                        placeholder="Ej. celular Samsung acordado como respaldo"
+                        className="mt-1 w-full rounded-xl border theme-border bg-[var(--bg)] px-3 py-2.5 text-sm theme-text"
+                      />
+                    </label>
+
+                    <label className="text-sm theme-text">
+                      Fecha acordada de pago
+                      <input
+                        type="date"
+                        value={guaranteeDueDate}
+                        onChange={(event) => setGuaranteeDueDate(event.target.value)}
+                        className="mt-1 w-full rounded-xl border theme-border bg-[var(--bg)] px-3 py-2.5 text-sm theme-text"
+                      />
+                    </label>
+
+                    <label className="text-sm theme-text">
+                      Observaciones
+                      <input
+                        value={guaranteeObservations}
+                        onChange={(event) => setGuaranteeObservations(event.target.value)}
+                        maxLength={2000}
+                        placeholder="Condiciones adicionales"
+                        className="mt-1 w-full rounded-xl border theme-border bg-[var(--bg)] px-3 py-2.5 text-sm theme-text"
+                      />
+                    </label>
+                  </div>
+                )}
               </div>
+
+              <div className="mt-5 rounded-2xl border border-amber-300/70 bg-amber-50 p-4 text-sm text-amber-950">
+                <p className="font-semibold">Si omites el pago por ahora</p>
+                <p className="mt-1 leading-6">
+                  La venta quedará pendiente hasta registrar el saldo. La garantía
+                  se conservará únicamente si la registras aquí.
+                </p>
+              </div>
+
+              <FormActions
+                onCancel={() => void handleSkipPayment()}
+                cancelLabel="Guardar como pendiente"
+                submitting={paymentSubmitting}
+                submittingLabel="Registrando..."
+                submitLabel="Registrar pago"
+              />
             </form>
           </div>
         )}
@@ -1703,10 +1972,17 @@ function SalesPage() {
       {modal === "detail" &&
         selectedSale && (
           <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4">
-            <div className="my-8 w-full max-w-3xl rounded-2xl border theme-border bg-[var(--bg)] p-6 shadow-2xl">
+            <div
+              ref={detailDialogRef}
+              tabIndex={-1}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="sale-detail-title"
+              className="my-8 w-full max-w-3xl rounded-2xl border theme-border bg-[var(--bg)] p-6 shadow-2xl"
+            >
               <div className="flex items-start justify-between">
                 <div>
-                  <h2 className="text-xl font-semibold theme-text">
+                  <h2 id="sale-detail-title" className="text-xl font-semibold theme-text">
                     Venta #{selectedSale.id}
                   </h2>
 
@@ -1770,6 +2046,37 @@ function SalesPage() {
                   </p>
                 </div>
               </div>
+
+              {selectedSale.garantias_pago?.[0] && (
+                <div className="mt-5 rounded-2xl border border-amber-300/70 bg-amber-50 p-4 text-sm text-amber-950">
+                  <p className="font-semibold">Garantía o respaldo registrado</p>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    <p>
+                      Tipo: <strong>{selectedSale.garantias_pago[0].tipo.replaceAll("_", " ")}</strong>
+                    </p>
+                    {selectedSale.garantias_pago[0].identificador && (
+                      <p>
+                        Identificador: <strong>{selectedSale.garantias_pago[0].identificador}</strong>
+                      </p>
+                    )}
+                    {selectedSale.garantias_pago[0].descripcion && (
+                      <p className="sm:col-span-2">
+                        Descripción: {selectedSale.garantias_pago[0].descripcion}
+                      </p>
+                    )}
+                    {selectedSale.garantias_pago[0].fecha_compromiso && (
+                      <p>
+                        Fecha acordada: {formatDate(selectedSale.garantias_pago[0].fecha_compromiso)}
+                      </p>
+                    )}
+                    {selectedSale.garantias_pago[0].observaciones && (
+                      <p className="sm:col-span-2">
+                        Observaciones: {selectedSale.garantias_pago[0].observaciones}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <div className="mt-5 overflow-x-auto rounded-xl border theme-border">
                 <table className="min-w-full text-left text-sm">
@@ -1888,6 +2195,45 @@ function SalesPage() {
             </div>
           </div>
         )}
+      {cancelSaleTarget && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4">
+          <section
+            ref={cancelDialogRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cancel-sale-title"
+            aria-describedby="cancel-sale-description"
+            className="w-full max-w-md rounded-2xl border theme-border bg-[var(--bg)] p-6 shadow-2xl"
+          >
+            <h2 id="cancel-sale-title" className="text-xl font-semibold theme-text">
+              Anular venta #{cancelSaleTarget.id}
+            </h2>
+            <p id="cancel-sale-description" className="mt-3 text-sm leading-6 theme-text-soft">
+              Esta operación marcará la venta como anulada y puede afectar el inventario.
+              ¿Deseas continuar?
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setCancelSaleTarget(null)}
+                disabled={saving}
+                className="min-h-11 rounded-xl border theme-border px-4 py-2.5 text-sm theme-text disabled:opacity-40"
+              >
+                Volver
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmCancelSale()}
+                disabled={saving}
+                className="min-h-11 rounded-xl bg-[var(--danger)] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {saving ? "Anulando..." : "Sí, anular venta"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </AdministrationLayout>
   );
 }

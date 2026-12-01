@@ -640,6 +640,18 @@ export class AppController {
       this.getForwardedHeaders(authorization),
     );
   }
+  @Patch('api/ventas/:id/seguimiento-pago')
+  savePaymentFollowUp(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Headers('authorization') authorization?: string,
+  ) {
+    return this.microservicesService.patch(
+      `http://sales-service:4005/ventas/${id}/seguimiento-pago`,
+      body,
+      this.getForwardedHeaders(authorization),
+    );
+  }
   @Get('api/clientes')
   getClientes(@Headers('authorization') authorization?: string) {
     return this.microservicesService.get(

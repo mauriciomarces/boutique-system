@@ -1,13 +1,13 @@
 ﻿import {
+  useCallback,
   useEffect,
   useMemo,
   useState,
 } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
-import PaginationControls, {
-  usePagination,
-} from "../../components/PaginationControls";
+import PaginationControls from "../../components/PaginationControls";
+import usePagination from "../../hooks/usePagination";
 import AdministrationLayout from "../../administration/components/AdministrationLayout";
 import LogoutButton from "../../auth/components/LogoutButton";
 import type {
@@ -29,6 +29,11 @@ import {
 } from "../utils/clientsValidation";
 import usePermissions from "../../auth/hooks/usePermissions";
 import { matchesLocalDateRange } from "../../utils/dateFilters";
+import { FormField } from "../../components/FormField";
+import { formDescriptionIds } from "../../components/formFieldUtils";
+import FormActions from "../../components/FormActions";
+import useSubmitGuard from "../../hooks/useSubmitGuard";
+import useDialogAccessibility from "../../hooks/useDialogAccessibility";
 
 function sanitizeClientName(value: string): string {
   return value
@@ -51,7 +56,7 @@ function ClientsPage() {
   const [createdFrom, setCreatedFrom] = useState("");
   const [createdTo, setCreatedTo] = useState("");
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const { run: runSubmit, submitting: saving } = useSubmitGuard();
 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -126,7 +131,7 @@ function ClientsPage() {
     setModal("edit");
   };
 
-  const closeModal = () => {
+  const closeModal = useCallback(() => {
     if (saving) {
       return;
     }
@@ -135,7 +140,12 @@ function ClientsPage() {
     setSelectedClient(null);
     setForm(EMPTY_FORM);
     setFieldErrors({});
-  };
+  }, [saving]);
+
+  const clientDialogRef = useDialogAccessibility(
+    Boolean(modal),
+    closeModal,
+  );
 
   const handleFieldBlur = () => {
     const normalized = normalizeClientForm(form);
@@ -167,39 +177,37 @@ function ClientsPage() {
       return;
     }
 
-    setSaving(true);
+    await runSubmit(async () => {
+      try {
+        if (modal === "create") {
+          await createClient(normalizedForm);
+          setNotice("Cliente creado correctamente.");
+        } else if (
+          modal === "edit" &&
+          selectedClient
+        ) {
+          await updateClient(
+            selectedClient.id,
+            normalizedForm,
+          );
 
-    try {
-      if (modal === "create") {
-        await createClient(normalizedForm);
-        setNotice("Cliente creado correctamente.");
-      } else if (
-        modal === "edit" &&
-        selectedClient
-      ) {
-        await updateClient(
-          selectedClient.id,
-          normalizedForm,
+          setNotice("Cliente actualizado correctamente.");
+        }
+
+        setModal(null);
+        setSelectedClient(null);
+        setForm(EMPTY_FORM);
+        setFieldErrors({});
+
+        await loadClients();
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "No se pudo guardar el cliente.",
         );
-
-        setNotice("Cliente actualizado correctamente.");
       }
-
-      setModal(null);
-      setSelectedClient(null);
-      setForm(EMPTY_FORM);
-      setFieldErrors({});
-
-      await loadClients();
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "No se pudo guardar el cliente.",
-      );
-    } finally {
-      setSaving(false);
-    }
+    });
   };
 
   const toggleStatus = async (client: Client) => {
@@ -372,6 +380,7 @@ function ClientsPage() {
                     setSearch(event.target.value)
                   }
                   placeholder="Buscar cliente"
+                  aria-label="Buscar clientes"
                   className="w-full rounded-xl border theme-border bg-[var(--bg-secondary)] px-4 py-2.5 text-sm theme-text sm:w-72"
                 />
 
@@ -381,6 +390,22 @@ function ClientsPage() {
                 >
                   Buscar
                 </button>
+                {(search || statusFilter !== "ACTIVO" || createdFrom || createdTo) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch("");
+                      setStatusFilter("ACTIVO");
+                      setCreatedFrom("");
+                      setCreatedTo("");
+                      clientPagination.setPage(1);
+                      void loadClients("");
+                    }}
+                    className="rounded-xl border theme-border px-4 py-2.5 text-sm theme-text"
+                  >
+                    Limpiar
+                  </button>
+                )}
               </form>
             </div>
 
@@ -581,6 +606,15 @@ function ClientsPage() {
       {modal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <form
+            ref={(element) => {
+              if (clientDialogRef && "current" in clientDialogRef) {
+                clientDialogRef.current = element;
+              }
+            }}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-label={modal === "create" ? "Nuevo cliente" : "Editar cliente"}
             onSubmit={handleSubmit}
             className="w-full max-w-lg rounded-2xl border theme-border bg-[var(--bg)] p-6 shadow-2xl"
             noValidate
@@ -612,14 +646,12 @@ function ClientsPage() {
             </div>
 
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="client-nombre"
-                  className="mb-1.5 block text-sm font-medium theme-text"
-                >
-                  Nombre
-                </label>
-
+              <FormField
+                id="client-nombre"
+                label="Nombre"
+                required
+                error={fieldErrors.nombre}
+              >
                 <input
                   id="client-nombre"
                   required
@@ -639,23 +671,20 @@ function ClientsPage() {
                       : "theme-border"
                   } bg-[var(--bg-secondary)] px-4 py-3 text-sm theme-text`}
                   aria-invalid={Boolean(fieldErrors.nombre)}
+                  aria-describedby={formDescriptionIds(
+                    "client-nombre",
+                    undefined,
+                    fieldErrors.nombre,
+                  )}
                 />
+              </FormField>
 
-                {fieldErrors.nombre && (
-                  <p className="mt-1 text-xs text-red-600">
-                    {fieldErrors.nombre}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="client-apellido-paterno"
-                  className="mb-1.5 block text-sm font-medium theme-text"
-                >
-                  Apellido paterno
-                </label>
-
+              <FormField
+                id="client-apellido-paterno"
+                label="Apellido paterno"
+                required
+                error={fieldErrors.apellido_paterno}
+              >
                 <input
                   id="client-apellido-paterno"
                   required
@@ -675,23 +704,20 @@ function ClientsPage() {
                       : "theme-border"
                   } bg-[var(--bg-secondary)] px-4 py-3 text-sm theme-text`}
                   aria-invalid={Boolean(fieldErrors.apellido_paterno)}
+                  aria-describedby={formDescriptionIds(
+                    "client-apellido-paterno",
+                    undefined,
+                    fieldErrors.apellido_paterno,
+                  )}
                 />
+              </FormField>
 
-                {fieldErrors.apellido_paterno && (
-                  <p className="mt-1 text-xs text-red-600">
-                    {fieldErrors.apellido_paterno}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="client-apellido-materno"
-                  className="mb-1.5 block text-sm font-medium theme-text"
-                >
-                  Apellido materno (opcional)
-                </label>
-
+              <FormField
+                id="client-apellido-materno"
+                label="Apellido materno"
+                hint="Opcional"
+                error={fieldErrors.apellido_materno}
+              >
                 <input
                   id="client-apellido-materno"
                   value={form.apellido_materno}
@@ -710,23 +736,20 @@ function ClientsPage() {
                       : "theme-border"
                   } bg-[var(--bg-secondary)] px-4 py-3 text-sm theme-text`}
                   aria-invalid={Boolean(fieldErrors.apellido_materno)}
+                  aria-describedby={formDescriptionIds(
+                    "client-apellido-materno",
+                    "Opcional",
+                    fieldErrors.apellido_materno,
+                  )}
                 />
+              </FormField>
 
-                {fieldErrors.apellido_materno && (
-                  <p className="mt-1 text-xs text-red-600">
-                    {fieldErrors.apellido_materno}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="client-correo"
-                  className="mb-1.5 block text-sm font-medium theme-text"
-                >
-                  Correo electrónico
-                </label>
-
+              <FormField
+                id="client-correo"
+                label="Correo electrónico"
+                hint="Opcional"
+                error={fieldErrors.correo}
+              >
                 <input
                   id="client-correo"
                   type="email"
@@ -746,23 +769,20 @@ function ClientsPage() {
                       : "theme-border"
                   } bg-[var(--bg-secondary)] px-4 py-3 text-sm theme-text`}
                   aria-invalid={Boolean(fieldErrors.correo)}
+                  aria-describedby={formDescriptionIds(
+                    "client-correo",
+                    "Opcional",
+                    fieldErrors.correo,
+                  )}
                 />
+              </FormField>
 
-                {fieldErrors.correo && (
-                  <p className="mt-1 text-xs text-red-600">
-                    {fieldErrors.correo}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="client-telefono"
-                  className="mb-1.5 block text-sm font-medium theme-text"
-                >
-                  Teléfono
-                </label>
-
+              <FormField
+                id="client-telefono"
+                label="Teléfono"
+                hint="8 o 9 dígitos"
+                error={fieldErrors.telefono}
+              >
                 <input
                   id="client-telefono"
                   value={form.telefono}
@@ -784,38 +804,25 @@ function ClientsPage() {
                       : "theme-border"
                   } bg-[var(--bg-secondary)] px-4 py-3 text-sm theme-text`}
                   aria-invalid={Boolean(fieldErrors.telefono)}
+                  aria-describedby={formDescriptionIds(
+                    "client-telefono",
+                    "8 o 9 dígitos",
+                    fieldErrors.telefono,
+                  )}
                 />
-
-                {fieldErrors.telefono && (
-                  <p className="mt-1 text-xs text-red-600">
-                    {fieldErrors.telefono}
-                  </p>
-                )}
-              </div>
+              </FormField>
             </div>
 
-            <div className="mt-5 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={closeModal}
-                disabled={saving}
-                className="rounded-xl border theme-border px-4 py-3 text-sm theme-text disabled:opacity-40"
-              >
-                Cancelar
-              </button>
-
-              <button
-                type="submit"
-                disabled={saving}
-                className="theme-button-dark rounded-xl px-4 py-3 text-sm font-semibold disabled:opacity-50"
-              >
-                {saving
-                  ? "Guardando..."
-                  : modal === "create"
-                    ? "Crear cliente"
-                    : "Guardar cambios"}
-              </button>
-            </div>
+            <FormActions
+              onCancel={closeModal}
+              submitting={saving}
+              submittingLabel="Guardando..."
+              submitLabel={
+                modal === "create"
+                  ? "Crear cliente"
+                  : "Guardar cambios"
+              }
+            />
           </form>
         </div>
       )}

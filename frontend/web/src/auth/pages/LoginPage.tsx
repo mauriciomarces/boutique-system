@@ -77,7 +77,7 @@ function LoginPage() {
           ¿Todavía no tienes una cuenta?{" "}
           <Link
             to="/registro"
-            className="font-semibold text-[#5b9279] transition-colors hover:text-[#47745f]"
+            className="font-semibold text-[var(--brand)] transition-colors hover:text-[var(--brand-hover)]"
           >
             Crear cuenta
           </Link>
@@ -119,7 +119,7 @@ function LoginPage() {
           <div className="mt-2 text-right">
             <Link
               to="/recuperar-contrasena"
-              className="text-xs font-medium text-[#5b9279] hover:text-[#47745f]"
+              className="text-xs font-medium text-[var(--brand)] hover:text-[var(--brand-hover)]"
             >
               ¿Olvidaste tu contraseña?
             </Link>
@@ -131,7 +131,8 @@ function LoginPage() {
           disabled={loading}
           className="
             w-full rounded-xl
-            theme-button-dark
+            bg-[var(--brand)]
+            text-white
             px-5 py-3.5
             text-sm font-semibold
             shadow-sm

@@ -19,6 +19,7 @@ function crearHarness({ errorPago = null } = {}) {
   const state = {
     venta: null,
     pagos: [],
+    garantias: [],
     movimientos: [],
     authorizationHeaders: [],
     ventasCreadas: 0,
@@ -76,6 +77,35 @@ function crearHarness({ errorPago = null } = {}) {
         return structuredClone(pago);
       },
     },
+    garantias_pago: {
+      findUnique: async ({ where }) => {
+        return state.garantias.find(
+          (garantia) => String(garantia.venta_id) === String(where.venta_id),
+        ) ?? null;
+      },
+      create: async ({ data }) => {
+        const garantia = {
+          id: BigInt(501 + state.garantias.length),
+          ...data,
+          creada_en: new Date(),
+          actualizada_en: new Date(),
+        };
+        state.garantias.push(garantia);
+        return structuredClone(garantia);
+      },
+      update: async ({ where, data }) => {
+        const index = state.garantias.findIndex(
+          (garantia) => String(garantia.venta_id) === String(where.venta_id),
+        );
+        if (index < 0) throw new Error('Garantía no encontrada');
+        state.garantias[index] = {
+          ...state.garantias[index],
+          ...data,
+          actualizada_en: new Date(),
+        };
+        return structuredClone(state.garantias[index]);
+      },
+    },
   };
 
   const handlers = new Map();
@@ -130,8 +160,33 @@ function crearHarness({ errorPago = null } = {}) {
     }, response);
     return response;
   }
+  async function callFollowUp(body, { authorization, authenticatedUser } = {}) {
+    const handler = handlers.get('PATCH /ventas/:id/seguimiento-pago');
+    assert.ok(handler, 'No se registró PATCH /ventas/:id/seguimiento-pago');
 
-  return { call, state };
+    const response = {
+      statusCode: 200,
+      body: undefined,
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(value) {
+        this.body = value;
+        return this;
+      },
+    };
+
+    await handler({
+      params: { id: '100' },
+      body,
+      authenticatedUser,
+      headers: authorization ? { authorization } : {},
+    }, response);
+    return response;
+  }
+
+  return { call, callFollowUp, state };
 }
 
 const ventaBase = {
@@ -211,4 +266,28 @@ test('un fallo al registrar el pago no debe anular una venta cuyo inventario ya 
   assert.equal(response.body.venta_id, '100');
   assert.equal(response.body.estado, 'CONFIRMADA');
   assert.equal(response.body.requiere_verificacion_pago, true);
+});
+
+test('registra seguimiento pendiente y garantía de pago asociados a una venta', async () => {
+  const harness = crearHarness();
+  await harness.call({
+    ...ventaBase,
+  });
+
+  const response = await harness.callFollowUp({
+    garantia: {
+      tipo: 'CELULAR',
+      identificador: '76543210',
+      descripcion: 'Celular acordado como respaldo',
+      observaciones: 'Entrega pendiente hasta completar el pago',
+      fecha_compromiso: '2026-12-15',
+    },
+  });
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(harness.state.venta.estado, 'PENDIENTE');
+  assert.equal(harness.state.garantias.length, 1);
+  assert.equal(harness.state.garantias[0].tipo, 'CELULAR');
+  assert.equal(harness.state.garantias[0].identificador, '76543210');
+  assert.equal(response.body.estado_seguimiento, 'PENDIENTE_CON_GARANTIA');
 });

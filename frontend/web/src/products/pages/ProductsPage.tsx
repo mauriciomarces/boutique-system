@@ -5,9 +5,8 @@
 } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
-import PaginationControls, {
-  usePagination,
-} from "../../components/PaginationControls";
+import PaginationControls from "../../components/PaginationControls";
+import usePagination from "../../hooks/usePagination";
 import AdministrationLayout from "../../administration/components/AdministrationLayout";
 import LogoutButton from "../../auth/components/LogoutButton";
 import type {
@@ -33,6 +32,8 @@ import {
 import { ensureInventoryForVariant } from "../../inventory/services/inventoryApi";
 import usePermissions from "../../auth/hooks/usePermissions";
 import { matchesLocalDateRange } from "../../utils/dateFilters";
+import FormActions from "../../components/FormActions";
+import useSubmitGuard from "../../hooks/useSubmitGuard";
 
 const EMPTY_FORM: ProductForm = {
   categoria_id: "",
@@ -83,6 +84,7 @@ function productFormFrom(product: Product): ProductForm {
 
 function ProductsPage() {
   const { can } = usePermissions();
+  const { run: runProductSubmit, submitting: productSubmitting } = useSubmitGuard();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
 
@@ -261,11 +263,12 @@ function ProductsPage() {
 
     setError("");
     setNotice("");
-    setSaving(true);
 
-    let savedProductId: string | null = null;
+    await runProductSubmit(async () => {
+      setSaving(true);
+      let savedProductId: string | null = null;
 
-    try {
+      try {
       if (modal === "create") {
         const initialVariant = activeVariants[0];
         const created = await createProduct({
@@ -482,9 +485,10 @@ function ProductsPage() {
       } else {
         setError(message);
       }
-    } finally {
-      setSaving(false);
-    }
+      } finally {
+        setSaving(false);
+      }
+    });
   };
 
   const toggleStatus = async (product: Product) => {
@@ -653,6 +657,7 @@ function ProductsPage() {
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Buscar producto..."
+              aria-label="Buscar productos"
               className="min-w-0 flex-1 rounded-xl border theme-border bg-transparent px-4 py-3 text-sm theme-text outline-none"
             />
 
@@ -662,6 +667,22 @@ function ProductsPage() {
             >
               Buscar
             </button>
+            {(search || statusFilter !== "ACTIVO" || createdFrom || createdTo) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  setStatusFilter("ACTIVO");
+                  setCreatedFrom("");
+                  setCreatedTo("");
+                  productPagination.setPage(1);
+                  void loadProducts("");
+                }}
+                className="rounded-xl border theme-border px-4 py-3 text-sm theme-text"
+              >
+                Limpiar filtros
+              </button>
+            )}
           </form>
 
           <div className="mb-4 flex flex-wrap gap-2">
@@ -1135,23 +1156,13 @@ function ProductsPage() {
                 </section>
               </div>
 
-              <div className="flex shrink-0 justify-end gap-3 border-t theme-border bg-[var(--bg)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  disabled={saving}
-                  className="rounded-xl border theme-border px-5 py-3 text-sm font-semibold theme-text disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  Cancelar
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="theme-button-dark rounded-xl px-5 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {saving ? "Guardando..." : "Guardar"}
-                </button>
+              <div className="shrink-0 border-t theme-border bg-[var(--bg)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
+                <FormActions
+                  onCancel={closeModal}
+                  submitting={saving || productSubmitting}
+                  submittingLabel="Guardando..."
+                  submitLabel="Guardar"
+                />
               </div>
             </form>
           </div>

@@ -2,9 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import AdministrationLayout from "../../administration/components/AdministrationLayout";
 import LogoutButton from "../../auth/components/LogoutButton";
-import PaginationControls, {
-  usePagination,
-} from "../../components/PaginationControls";
+import PaginationControls from "../../components/PaginationControls";
+import usePagination from "../../hooks/usePagination";
 
 import { getProducts } from "../../products/services/productsApi";
 import type { Product, ProductVariant } from "../../products/types/products.types";

@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import PaginationControls, {
-  usePagination,
-} from "../../components/PaginationControls";
+import PaginationControls from "../../components/PaginationControls";
+import usePagination from "../../hooks/usePagination";
 import AdministrationLayout from "../../administration/components/AdministrationLayout";
 import LogoutButton from "../../auth/components/LogoutButton";
 import { getProducts } from "../../products/services/productsApi";
 import type { Product, ProductVariant } from "../../products/types/products.types";
 import usePermissions from "../../auth/hooks/usePermissions";
 import { matchesLocalDateRange } from "../../utils/dateFilters";
+import FormActions from "../../components/FormActions";
+import useSubmitGuard from "../../hooks/useSubmitGuard";
 
 type Provider = {
   id: string;
@@ -110,7 +111,7 @@ export default function PurchasesPage() {
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const { run: runSubmit, submitting: saving } = useSubmitGuard();
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [showProvider, setShowProvider] = useState(false);
@@ -241,31 +242,30 @@ export default function PurchasesPage() {
       return;
     }
 
-    setSaving(true);
-    try {
-      const purchase = await api<Purchase>("/api/compras", {
-        method: "POST",
-        body: JSON.stringify({
-          proveedor_id: providerId,
-          fecha_compra: date,
-          detalles: lines.map((line) => ({
-            variante_producto_id: line.variante_producto_id,
-            cantidad: Number(line.cantidad),
-            costo_unitario: Number(line.costo_unitario),
-          })),
-        }),
-      });
+    await runSubmit(async () => {
+      try {
+        const purchase = await api<Purchase>("/api/compras", {
+          method: "POST",
+          body: JSON.stringify({
+            proveedor_id: providerId,
+            fecha_compra: date,
+            detalles: lines.map((line) => ({
+              variante_producto_id: line.variante_producto_id,
+              cantidad: Number(line.cantidad),
+              costo_unitario: Number(line.costo_unitario),
+            })),
+          }),
+        });
 
-      setSuccess(
-        `Compra #${purchase.id} registrada. Se procesó la entrada de inventario.`,
-      );
-      setLines([emptyLine()]);
-      await loadData();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo registrar la compra.");
-    } finally {
-      setSaving(false);
-    }
+        setSuccess(
+          `Compra #${purchase.id} registrada. Se procesó la entrada de inventario.`,
+        );
+        setLines([emptyLine()]);
+        await loadData();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "No se pudo registrar la compra.");
+      }
+    });
   }
 
   async function createProvider(event: FormEvent<HTMLFormElement>) {
@@ -278,31 +278,30 @@ export default function PurchasesPage() {
       return;
     }
 
-    setSaving(true);
-    try {
-      const provider = await api<Provider>("/api/proveedores", {
-        method: "POST",
-        body: JSON.stringify({
-          nombre: providerName.trim(),
-          telefono: providerPhone.trim() || null,
-          correo: providerEmail.trim() || null,
-          direccion: providerAddress.trim() || null,
-        }),
-      });
+    await runSubmit(async () => {
+      try {
+        const provider = await api<Provider>("/api/proveedores", {
+          method: "POST",
+          body: JSON.stringify({
+            nombre: providerName.trim(),
+            telefono: providerPhone.trim() || null,
+            correo: providerEmail.trim() || null,
+            direccion: providerAddress.trim() || null,
+          }),
+        });
 
-      setProviders((current) => [provider, ...current]);
-      setProviderId(provider.id);
-      setProviderName("");
-      setProviderPhone("");
-      setProviderEmail("");
-      setProviderAddress("");
-      setShowProvider(false);
-      setSuccess(`Proveedor "${provider.nombre}" creado y seleccionado.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo crear el proveedor.");
-    } finally {
-      setSaving(false);
-    }
+        setProviders((current) => [provider, ...current]);
+        setProviderId(provider.id);
+        setProviderName("");
+        setProviderPhone("");
+        setProviderEmail("");
+        setProviderAddress("");
+        setShowProvider(false);
+        setSuccess(`Proveedor "${provider.nombre}" creado y seleccionado.`);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "No se pudo crear el proveedor.");
+      }
+    });
   }
 
   return (
@@ -549,13 +548,16 @@ export default function PurchasesPage() {
                   <p className="text-sm theme-text-muted">Total de la compra</p>
                   <p className="text-2xl font-semibold">{money(total)}</p>
                 </div>
-                <button
-                  type="submit"
-                  className="rounded-xl bg-[var(--primary)] px-6 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-                  disabled={saving || loading || variants.length === 0 || providers.length === 0}
-                >
-                  {saving ? "Registrando..." : "Registrar compra y actualizar stock"}
-                </button>
+                <FormActions
+                  submitting={
+                    saving ||
+                    loading ||
+                    variants.length === 0 ||
+                    providers.length === 0
+                  }
+                  submittingLabel="Registrando..."
+                  submitLabel="Registrar compra y actualizar stock"
+                />
               </div>
 
               {providers.length === 0 && !loading && (
